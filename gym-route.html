@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gym Route Planner — Seven Kings to The Gym Group Ilford</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0b0f1a;
+      color: #cbd5e1;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0f2027 0%, #0b0f1a 100%);
+      border-bottom: 1px solid #1e2d45;
+      padding: 1.75rem 1.5rem 1.25rem;
+      text-align: center;
+    }
+    header h1 { font-size: clamp(1.3rem,4vw,2rem); font-weight:700; color:#f1f5f9; letter-spacing:-0.5px; }
+    header h1 span { color:#22d3ee; }
+    header p { margin-top:0.4rem; font-size:0.85rem; color:#475569; }
+
+    .badge { display:inline-block; padding:0.2rem 0.65rem; border-radius:999px; font-size:0.72rem; font-weight:600; letter-spacing:0.4px; margin:0.2rem; }
+    .badge-walk  { background:#0c2235; color:#38bdf8; border:1px solid #0ea5e9; }
+    .badge-warn  { background:#2d1a05; color:#fbbf24; border:1px solid #d97706; }
+    .badge-good  { background:#0a2218; color:#34d399; border:1px solid #059669; }
+
+    main {
+      max-width:1200px;
+      margin:0 auto;
+      padding:1.5rem 1rem 4rem;
+      display:grid;
+      gap:1.5rem;
+    }
+
+    .card {
+      background:#111827;
+      border:1px solid #1e2d45;
+      border-radius:1rem;
+      padding:1.25rem 1.5rem;
+    }
+    .card-title { font-size:1rem; font-weight:600; color:#f1f5f9; }
+    .card-sub   { font-size:0.76rem; color:#475569; margin-top:0.15rem; }
+
+    /* Map */
+    #map {
+      height: 420px;
+      border-radius: 0.75rem;
+      border: 1px solid #1e2d45;
+      margin-top: 1rem;
+    }
+
+    /* Stats row */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .stat-box {
+      background: #0f172a;
+      border: 1px solid #1e2d45;
+      border-radius: 0.6rem;
+      padding: 0.9rem 1rem;
+      text-align: center;
+    }
+    .stat-box .stat-val { font-size:1.5rem; font-weight:700; color:#f1f5f9; line-height:1; }
+    .stat-box .stat-unit { font-size:0.7rem; color:#6366f1; font-weight:600; margin-top:0.1rem; }
+    .stat-box .stat-label { font-size:0.72rem; color:#475569; margin-top:0.3rem; }
+
+    /* Loading */
+    .loading-row { display:flex; align-items:center; gap:0.6rem; font-size:0.82rem; color:#64748b; padding:0.5rem 0; }
+    .spinner { width:14px; height:14px; border:2px solid rgba(34,211,238,0.2); border-top-color:#22d3ee; border-radius:50%; animation:spin 0.8s linear infinite; flex-shrink:0; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+
+    /* Transport comparison */
+    .transport-table { width:100%; border-collapse:collapse; font-size:0.82rem; margin-top:1rem; }
+    .transport-table th {
+      text-align:left; padding:0.6rem 0.75rem; color:#475569; font-weight:600;
+      border-bottom:1px solid #1e2d45; font-size:0.72rem; text-transform:uppercase; letter-spacing:0.5px;
+    }
+    .transport-table td { padding:0.65rem 0.75rem; border-bottom:1px solid #1e293b; }
+    .transport-table tr:last-child td { border-bottom:none; }
+    .transport-table tr.recommended td { background:#0d1f2d; }
+    .transport-table tr.recommended td:first-child { border-left:2px solid #22d3ee; }
+
+    .avail-yes  { color:#34d399; font-weight:600; }
+    .avail-no   { color:#f87171; font-weight:600; }
+    .avail-part { color:#fbbf24; font-weight:600; }
+
+    .verdict-box {
+      margin-top:0.75rem;
+      background:#0c1e30;
+      border-left:3px solid #22d3ee;
+      border-radius:0 0.5rem 0.5rem 0;
+      padding:0.7rem 1rem;
+      font-size:0.82rem;
+      color:#94a3b8;
+    }
+    .verdict-box strong { color:#bae6fd; }
+
+    /* Energy calculator */
+    .energy-row { display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; }
+    @media(max-width:600px){ .energy-row { grid-template-columns:1fr; } }
+
+    .slider-wrap { margin-top:0.75rem; }
+    .slider-wrap label { font-size:0.8rem; color:#64748b; display:flex; justify-content:space-between; }
+    .slider-wrap label span { color:#c7d2fe; font-weight:600; }
+    input[type=range] {
+      width:100%; margin-top:0.4rem; accent-color:#6366f1;
+      height:4px; cursor:pointer;
+    }
+    .energy-result {
+      margin-top:1rem;
+      background:#0f172a;
+      border:1px solid #1e2d45;
+      border-radius:0.6rem;
+      padding:1rem;
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:0.75rem;
+    }
+    .e-item .e-val { font-size:1.4rem; font-weight:700; color:#f1f5f9; }
+    .e-item .e-unit { font-size:0.68rem; color:#6366f1; font-weight:600; }
+    .e-item .e-label { font-size:0.72rem; color:#475569; margin-top:0.2rem; }
+
+    .pace-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:0.5rem; margin-top:0.75rem; }
+    .pace-card {
+      background:#0f172a; border:1px solid #1e2d45; border-radius:0.5rem;
+      padding:0.65rem 0.5rem; text-align:center; cursor:pointer; transition:border-color 0.15s;
+    }
+    .pace-card.active { border-color:#6366f1; background:#12153a; }
+    .pace-card .pc-name { font-size:0.78rem; font-weight:600; color:#e2e8f0; }
+    .pace-card .pc-speed { font-size:0.68rem; color:#475569; margin-top:0.15rem; }
+    .pace-card .pc-tip  { font-size:0.65rem; color:#6366f1; margin-top:0.2rem; }
+
+    /* Directions */
+    .directions-list { margin-top:0.75rem; }
+    .dir-step {
+      display:flex; align-items:flex-start; gap:0.75rem;
+      padding:0.65rem 0; border-bottom:1px solid #1e293b;
+      font-size:0.82rem;
+    }
+    .dir-step:last-child { border-bottom:none; }
+    .dir-icon {
+      width:28px; height:28px; border-radius:50%; flex-shrink:0;
+      display:flex; align-items:center; justify-content:center;
+      font-size:0.75rem; font-weight:700; background:#1e2d45; color:#94a3b8;
+    }
+    .dir-step.start .dir-icon { background:#0c2235; color:#38bdf8; }
+    .dir-step.end   .dir-icon { background:#0a2218; color:#34d399; }
+    .dir-text { color:#94a3b8; }
+    .dir-text strong { color:#e2e8f0; display:block; font-size:0.85rem; }
+    .dir-meta { font-size:0.7rem; color:#475569; margin-top:0.2rem; }
+
+    .tip-box {
+      background:#0f172a; border-left:3px solid #6366f1;
+      border-radius:0 0.5rem 0.5rem 0;
+      padding:0.7rem 1rem; font-size:0.8rem; color:#94a3b8; margin-top:1rem;
+    }
+    .tip-box strong { color:#c7d2fe; }
+
+    .chart-h { position:relative; height:220px; margin-top:0.75rem; }
+
+    footer {
+      text-align:center; padding:2rem 1rem;
+      font-size:0.7rem; color:#334155;
+      border-top:1px solid #1e2d45;
+      max-width:1200px; margin:0 auto;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Gym Route Planner — <span>Seven Kings → Ilford</span></h1>
+  <p>The Gym Group Pioneer Point &bull; Optimised for 5am, energy-conserving walking route</p>
+  <div style="margin-top:0.6rem">
+    <span class="badge badge-walk">&#9654; Walking only</span>
+    <span class="badge badge-warn">&#9888; Elizabeth Line: not running at 5am</span>
+    <span class="badge badge-good">&#10003; Low crime at 5am</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- ── MAP + STATS ─────────────────────────────────────────────────── -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.5rem">
+      <div>
+        <div class="card-title">Walking Route</div>
+        <div class="card-sub">Seven Kings High School → The Gym Group Pioneer Point, Ilford</div>
+      </div>
+      <div class="loading-row" id="routeStatus">
+        <div class="spinner"></div><span>Calculating route&hellip;</span>
+      </div>
+    </div>
+
+    <div id="map"></div>
+
+    <div class="stats-row" id="statsRow">
+      <div class="stat-box">
+        <div class="stat-val" id="statDist">—</div>
+        <div class="stat-unit">km</div>
+        <div class="stat-label">Walking distance</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="statTime">—</div>
+        <div class="stat-unit">min</div>
+        <div class="stat-label">Walking time (normal pace)</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="statCal">—</div>
+        <div class="stat-unit">kcal</div>
+        <div class="stat-label">Calories burned (~75kg)</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val">~flat</div>
+        <div class="stat-unit">terrain</div>
+        <div class="stat-label">Ilford is essentially level</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" style="color:#34d399">5am</div>
+        <div class="stat-unit">safe window</div>
+        <div class="stat-label">Lowest crime hour</div>
+      </div>
+    </div>
+
+    <div class="tip-box">
+      <strong>Energy tip:</strong> This walk IS your warm-up. Keep pace easy (4–4.5 km/h) — you'll arrive with muscles
+      warm but legs fresh. No need to rush.
+    </div>
+  </div>
+
+  <!-- ── TRANSPORT COMPARISON ───────────────────────────────────────── -->
+  <div class="card">
+    <div class="card-title">Transport Options at 5am</div>
+    <div class="card-sub">Realistic comparison — leaving Seven Kings area at 5:00am</div>
+
+    <table class="transport-table">
+      <thead>
+        <tr>
+          <th>Mode</th>
+          <th>Available at 5am?</th>
+          <th>Journey time</th>
+          <th>Cost</th>
+          <th>Energy used</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="recommended">
+          <td><strong style="color:#22d3ee">&#9654; Walk</strong></td>
+          <td class="avail-yes">&#10003; Always</td>
+          <td id="walkTimeCell">~22 min</td>
+          <td>Free</td>
+          <td>Low — gentle warm-up</td>
+          <td>Doubles as warm-up. Best option.</td>
+        </tr>
+        <tr>
+          <td>Elizabeth Line</td>
+          <td class="avail-no">&#10007; No</td>
+          <td>~25 min total*</td>
+          <td>~£2–3</td>
+          <td>Minimal</td>
+          <td>*First train from Seven Kings ~05:45–05:50. Won't make it for 5am.</td>
+        </tr>
+        <tr>
+          <td>Bus</td>
+          <td class="avail-part">&#9651; Unreliable</td>
+          <td>30–45 min+ (waits)</td>
+          <td>~£1.75</td>
+          <td>Minimal</td>
+          <td>Night buses run but infrequent. For &lt;2km this adds time not saves it.</td>
+        </tr>
+        <tr>
+          <td>Cycle / e-scooter</td>
+          <td class="avail-part">&#9651; If you have one</td>
+          <td>~8–10 min</td>
+          <td>Free / small charge</td>
+          <td>Low–moderate</td>
+          <td>Fastest option if available. Lock securely at the gym.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="verdict-box">
+      <strong>Verdict:</strong> Walking is the only reliable option at 5am. The Elizabeth Line doesn't serve Seven Kings
+      until around 05:45–05:50, so you'd miss the 5am window entirely. The good news: the walk is short (~1.8km),
+      the streets are quiet, and crime is at its daily minimum. You'll arrive warm and ready.
+    </div>
+  </div>
+
+  <!-- ── ENERGY CALCULATOR ──────────────────────────────────────────── -->
+  <div class="card">
+    <div class="card-title">Energy Calculator</div>
+    <div class="card-sub">How much energy does the walk actually cost you?</div>
+
+    <div class="energy-row" style="margin-top:1rem">
+      <div>
+        <div class="slider-wrap">
+          <label>Your weight <span id="weightDisplay">75 kg</span></label>
+          <input type="range" id="weightSlider" min="50" max="130" value="75" step="1">
+        </div>
+
+        <div style="margin-top:1rem;font-size:0.8rem;color:#475569;font-weight:600">Choose your pace</div>
+        <div class="pace-grid" id="paceGrid">
+          <div class="pace-card" data-pace="3.5">
+            <div class="pc-name">Stroll</div>
+            <div class="pc-speed">3.5 km/h</div>
+            <div class="pc-tip">Max energy saving</div>
+          </div>
+          <div class="pace-card active" data-pace="4.5">
+            <div class="pc-name">Easy walk</div>
+            <div class="pc-speed">4.5 km/h</div>
+            <div class="pc-tip">Recommended</div>
+          </div>
+          <div class="pace-card" data-pace="6.0">
+            <div class="pc-name">Brisk</div>
+            <div class="pc-speed">6.0 km/h</div>
+            <div class="pc-tip">Burns more leg energy</div>
+          </div>
+        </div>
+
+        <div class="energy-result" id="energyResult">
+          <div class="e-item">
+            <div class="e-val" id="eCalBurn">—</div>
+            <div class="e-unit">kcal burned</div>
+            <div class="e-label">Walking to gym</div>
+          </div>
+          <div class="e-item">
+            <div class="e-val" id="eWalkTime">—</div>
+            <div class="e-unit">minutes</div>
+            <div class="e-label">Journey time</div>
+          </div>
+          <div class="e-item">
+            <div class="e-val" id="eGymEquiv">—</div>
+            <div class="e-unit">bench press reps</div>
+            <div class="e-label">Equivalent energy (~100kg)</div>
+          </div>
+          <div class="e-item">
+            <div class="e-val" id="ePct">—</div>
+            <div class="e-unit">% of gym session</div>
+            <div class="e-label">Of a 300 kcal workout</div>
+          </div>
+        </div>
+
+        <div class="tip-box">
+          <strong>Key insight:</strong> Walking at easy pace burns very little compared to your gym session.
+          The walk is effectively free from an energy budget perspective — and it warms up your joints
+          so you hit the weights ready to go.
+        </div>
+      </div>
+
+      <div>
+        <div style="font-size:0.8rem;color:#475569;margin-bottom:0.25rem">Calorie cost by pace</div>
+        <div class="chart-h">
+          <canvas id="paceChart"></canvas>
+        </div>
+        <div style="font-size:0.8rem;color:#475569;margin-top:1rem;margin-bottom:0.25rem">Walk vs gym session energy split</div>
+        <div class="chart-h">
+          <canvas id="splitChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TURN-BY-TURN ───────────────────────────────────────────────── -->
+  <div class="card">
+    <div class="card-title">Turn-by-Turn Directions</div>
+    <div class="card-sub">From Seven Kings High School → Pioneer Point, Ilford</div>
+    <div class="directions-list" id="directionsList">
+      <div class="loading-row">
+        <div class="spinner"></div><span>Loading directions&hellip;</span>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  Route data &copy; <a href="https://project-osrm.org" target="_blank" rel="noopener" style="color:#334155">OSRM</a> /
+  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:#334155">OpenStreetMap</a> contributors &bull;
+  Map tiles &copy; OpenStreetMap contributors &bull;
+  Elizabeth Line times approximate — verify at <a href="https://tfl.gov.uk" target="_blank" rel="noopener" style="color:#334155">tfl.gov.uk</a>
+</footer>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// COORDINATES
+// ═══════════════════════════════════════════════════════════════
+const START = { lat:51.5685, lng:0.0859, label:'Seven Kings High School' };
+const END   = { lat:51.5571, lng:0.0707, label:'The Gym Group — Pioneer Point, Ilford' };
+
+// ═══════════════════════════════════════════════════════════════
+// MAP
+// ═══════════════════════════════════════════════════════════════
+const map = L.map('map', {
+  center: [51.5628, 0.0783],
+  zoom: 14,
+  zoomControl: true,
+});
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  maxZoom: 19,
+}).addTo(map);
+
+function makeMarker(latlng, color, label) {
+  const icon = L.divIcon({
+    html: `<div style="
+      background:${color}; border:2px solid white; border-radius:50%;
+      width:14px; height:14px; box-shadow:0 0 8px ${color}88;
+    "></div>`,
+    className: '',
+    iconSize: [14,14],
+    iconAnchor: [7,7],
+  });
+  return L.marker(latlng, {icon}).addTo(map).bindPopup(`<strong>${label}</strong>`);
+}
+
+makeMarker([START.lat, START.lng], '#22d3ee', START.label);
+makeMarker([END.lat,   END.lng],   '#34d399', END.label);
+
+// ═══════════════════════════════════════════════════════════════
+// OSRM ROUTE
+// ═══════════════════════════════════════════════════════════════
+let routeDistKm = 1.85; // fallback
+let routeTimeSec = 1480; // fallback ~24min
+
+async function fetchRoute() {
+  const url = `https://router.project-osrm.org/route/v1/foot/${START.lng},${START.lat};${END.lng},${END.lat}?overview=full&geometries=geojson&steps=true`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('OSRM error');
+    return await res.json();
+  } catch(e) {
+    return null;
+  }
+}
+
+function decodeStepManeuver(type, modifier) {
+  const t = type || '';
+  const m = modifier || '';
+  if (t === 'depart') return { icon:'▶', text:'Start' };
+  if (t === 'arrive') return { icon:'★', text:'Arrive' };
+  if (t === 'turn' && m === 'left')        return { icon:'←', text:'Turn left' };
+  if (t === 'turn' && m === 'right')       return { icon:'→', text:'Turn right' };
+  if (t === 'turn' && m === 'slight left') return { icon:'↖', text:'Slight left' };
+  if (t === 'turn' && m === 'slight right')return { icon:'↗', text:'Slight right' };
+  if (t === 'turn' && m === 'sharp left')  return { icon:'⬅', text:'Sharp left' };
+  if (t === 'turn' && m === 'sharp right') return { icon:'➡', text:'Sharp right' };
+  if (t === 'continue') return { icon:'↑', text:'Continue' };
+  if (t === 'new name') return { icon:'↑', text:'Continue onto' };
+  if (t === 'roundabout') return { icon:'↻', text:'Take roundabout' };
+  return { icon:'↑', text: t.charAt(0).toUpperCase()+t.slice(1) };
+}
+
+function fmtDist(m) {
+  if (m < 50)  return 'a few steps';
+  if (m < 1000) return Math.round(m/10)*10 + ' m';
+  return (m/1000).toFixed(1) + ' km';
+}
+
+function buildDirections(legs) {
+  const list = document.getElementById('directionsList');
+  list.innerHTML = '';
+  if (!legs || !legs[0]) { list.innerHTML='<p style="color:#475569;font-size:0.82rem">Directions unavailable.</p>'; return; }
+
+  const steps = legs[0].steps || [];
+  steps.forEach((step, i) => {
+    const { icon, text } = decodeStepManeuver(step.maneuver?.type, step.maneuver?.modifier);
+    const street = step.name || '';
+    const dist   = step.distance || 0;
+    const isStart = i === 0;
+    const isEnd   = i === steps.length - 1;
+
+    const div = document.createElement('div');
+    div.className = 'dir-step' + (isStart?' start':isEnd?' end':'');
+    div.innerHTML = `
+      <div class="dir-icon">${icon}</div>
+      <div class="dir-text">
+        <strong>${text}${street ? ' onto ' + street : ''}</strong>
+        <div class="dir-meta">${fmtDist(dist)}</div>
+      </div>`;
+    list.appendChild(div);
+  });
+}
+
+function updateStats(distM, durSec) {
+  routeDistKm = distM / 1000;
+  routeTimeSec = durSec;
+  const distKm  = routeDistKm.toFixed(1);
+  const timeMin = Math.round(durSec / 60);
+  const kcal    = Math.round(3.8 * 75 * (durSec/3600)); // 3.8 MET, 75kg
+
+  document.getElementById('statDist').textContent = distKm;
+  document.getElementById('statTime').textContent = timeMin;
+  document.getElementById('statCal').textContent  = kcal;
+  document.getElementById('walkTimeCell').textContent = `~${timeMin} min`;
+
+  updateEnergy();
+}
+
+async function initRoute() {
+  const status = document.getElementById('routeStatus');
+  const data = await fetchRoute();
+
+  if (data && data.routes && data.routes[0]) {
+    const route = data.routes[0];
+    const coords = route.geometry.coordinates.map(([lng,lat])=>[lat,lng]);
+
+    L.polyline(coords, {
+      color: '#22d3ee',
+      weight: 5,
+      opacity: 0.85,
+    }).addTo(map);
+
+    map.fitBounds(L.polyline(coords).getBounds(), { padding:[40,40] });
+
+    status.className = '';
+    status.innerHTML = `<span style="color:#34d399;font-size:0.8rem">&#10003; Route loaded from OpenStreetMap</span>`;
+
+    updateStats(route.distance, route.duration);
+    buildDirections(route.legs);
+  } else {
+    // Fallback straight-line
+    L.polyline([[START.lat,START.lng],[END.lat,END.lng]], {
+      color:'#22d3ee', weight:4, opacity:0.6, dashArray:'8 6'
+    }).addTo(map);
+
+    status.className = '';
+    status.innerHTML = `<span style="color:#fbbf24;font-size:0.8rem">&#9888; Using estimated route (OSRM unavailable)</span>`;
+
+    updateStats(routeDistKm*1000, routeTimeSec);
+    document.getElementById('directionsList').innerHTML =
+      '<p style="color:#475569;font-size:0.82rem">Directions unavailable — check Google Maps or TfL Journey Planner.</p>';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ENERGY CALCULATOR
+// ═══════════════════════════════════════════════════════════════
+
+// METs: 3.0=stroll(3.5), 3.8=easy(4.5), 5.0=brisk(6.0)
+const PACES = [
+  { speed:3.5, met:3.0, label:'Stroll' },
+  { speed:4.5, met:3.8, label:'Easy'   },
+  { speed:6.0, met:5.0, label:'Brisk'  },
+];
+
+let selectedPaceIdx = 1;
+let weightKg = 75;
+let paceChartInst, splitChartInst;
+
+Chart.defaults.color = '#475569';
+Chart.defaults.borderColor = '#1e2d45';
+Chart.defaults.font.size = 11;
+
+function calcEnergy(speedKmh, met, kg, distKm) {
+  const hours = distKm / speedKmh;
+  const kcal  = met * kg * hours;
+  const mins  = hours * 60;
+  return { kcal: Math.round(kcal), mins: Math.round(mins) };
+}
+
+function updateEnergy() {
+  const pace = PACES[selectedPaceIdx];
+  const dist = routeDistKm;
+  const { kcal, mins } = calcEnergy(pace.speed, pace.met, weightKg, dist);
+
+  document.getElementById('eCalBurn').textContent = kcal;
+  document.getElementById('eWalkTime').textContent = mins;
+  // ~7 kcal per rep on 100kg bench press (approximate)
+  document.getElementById('eGymEquiv').textContent = Math.round(kcal / 7);
+  document.getElementById('ePct').textContent = Math.round((kcal/300)*100) + '%';
+
+  // Update charts
+  updatePaceChart();
+  updateSplitChart(kcal);
+}
+
+function updatePaceChart() {
+  const dist = routeDistKm;
+  const calories = PACES.map(p=>calcEnergy(p.speed, p.met, weightKg, dist).kcal);
+  const times    = PACES.map(p=>calcEnergy(p.speed, p.met, weightKg, dist).mins);
+
+  if (paceChartInst) {
+    paceChartInst.data.datasets[0].data = calories;
+    paceChartInst.data.datasets[1].data = times;
+    paceChartInst.update();
+    return;
+  }
+  paceChartInst = new Chart(document.getElementById('paceChart'), {
+    type:'bar',
+    data:{
+      labels: PACES.map(p=>p.label),
+      datasets:[
+        { label:'Calories (kcal)', data:calories, backgroundColor:'rgba(99,102,241,0.7)', borderColor:'#6366f1', borderWidth:1, borderRadius:4, yAxisID:'y' },
+        { label:'Time (min)',      data:times,    backgroundColor:'rgba(34,211,238,0.4)', borderColor:'#22d3ee', borderWidth:1, borderRadius:4, yAxisID:'y2' },
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ position:'bottom', labels:{ boxWidth:10, padding:10, color:'#64748b' }} },
+      scales:{
+        x: { grid:{color:'#1e2d45'} },
+        y: { grid:{color:'#1e2d45'}, beginAtZero:true, title:{display:true,text:'kcal',color:'#475569'} },
+        y2:{ grid:{display:false}, position:'right', beginAtZero:true, title:{display:true,text:'min',color:'#475569'} },
+      }
+    }
+  });
+}
+
+function updateSplitChart(walkKcal) {
+  const gymKcal = 300;
+  const data = [walkKcal, gymKcal - walkKcal];
+
+  if (splitChartInst) {
+    splitChartInst.data.datasets[0].data = data;
+    splitChartInst.update();
+    return;
+  }
+  splitChartInst = new Chart(document.getElementById('splitChart'), {
+    type:'doughnut',
+    data:{
+      labels:['Walk to gym','Gym session (remaining)'],
+      datasets:[{
+        data,
+        backgroundColor:['rgba(34,211,238,0.7)','rgba(99,102,241,0.5)'],
+        borderColor:['#22d3ee','#6366f1'],
+        borderWidth:2,
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ position:'bottom', labels:{ boxWidth:10, padding:10, color:'#64748b' }} }
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CONTROLS
+// ═══════════════════════════════════════════════════════════════
+
+document.getElementById('weightSlider').addEventListener('input', e=>{
+  weightKg = +e.target.value;
+  document.getElementById('weightDisplay').textContent = weightKg + ' kg';
+  updateEnergy();
+});
+
+document.getElementById('paceGrid').addEventListener('click', e=>{
+  const card = e.target.closest('[data-pace]');
+  if (!card) return;
+  document.querySelectorAll('.pace-card').forEach(c=>c.classList.remove('active'));
+  card.classList.add('active');
+  selectedPaceIdx = PACES.findIndex(p=>p.speed===+card.dataset.pace);
+  updateEnergy();
+});
+
+// ═══════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════
+updateEnergy();
+initRoute();
+</script>
+</body>
+</html>
