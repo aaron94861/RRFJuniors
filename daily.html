@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Daily Manager — RRF</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #21262d;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --c1: #3b82f6;   /* radiology blue */
+    --c2: #10b981;   /* study green */
+    --c3: #f59e0b;   /* teaching amber */
+    --c4: #a855f7;   /* social purple */
+    --c5: #ef4444;   /* running red */
+    --accent: #3b82f6;
+    --radius: 12px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo { font-size: 1.1rem; font-weight: 700; letter-spacing: -.5px; }
+  .logo span { color: var(--accent); }
+  .date-line { font-size: .85rem; color: var(--muted); text-align: right; }
+  .date-line strong { color: var(--text); display: block; font-size: 1rem; }
+
+  /* ── LAYOUT ── */
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
+
+  /* ── QUOTE ── */
+  .quote {
+    background: linear-gradient(135deg, #1a2744, #1a1f2e);
+    border: 1px solid #2a3654;
+    border-radius: var(--radius);
+    padding: 18px 22px;
+    margin-bottom: 28px;
+    font-style: italic;
+    color: #93c5fd;
+    font-size: .95rem;
+  }
+  .quote span { color: var(--muted); font-style: normal; font-size: .8rem; display: block; margin-top: 4px; }
+
+  /* ── CATEGORY GRID ── */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    transition: border-color .2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--clr);
+  }
+  .card:hover { border-color: var(--clr); }
+  .card[data-cat="0"] { --clr: var(--c1); }
+  .card[data-cat="1"] { --clr: var(--c2); }
+  .card[data-cat="2"] { --clr: var(--c3); }
+  .card[data-cat="3"] { --clr: var(--c4); }
+  .card[data-cat="4"] { --clr: var(--c5); }
+
+  .card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .card-icon {
+    font-size: 1.6rem;
+    width: 44px; height: 44px;
+    background: var(--surface2);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .card-title { font-weight: 700; font-size: 1rem; margin-bottom: 2px; }
+  .card-sub { font-size: .78rem; color: var(--muted); max-width: 200px; }
+  .card-badge {
+    font-size: .72rem;
+    padding: 2px 8px;
+    border-radius: 20px;
+    background: var(--surface2);
+    color: var(--clr);
+    border: 1px solid var(--clr);
+    white-space: nowrap;
+  }
+
+  /* progress bar */
+  .progress-wrap { margin: 12px 0 8px; }
+  .progress-label { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); margin-bottom: 5px; }
+  .progress-bar { height: 5px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--clr); border-radius: 3px; transition: width .4s ease; }
+
+  /* task list */
+  .task-list { list-style: none; margin: 10px 0; }
+  .task-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: .88rem;
+    cursor: pointer;
+  }
+  .task-item:last-child { border-bottom: none; }
+  .task-item input[type=checkbox] {
+    accent-color: var(--clr);
+    width: 15px; height: 15px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .task-item label { cursor: pointer; flex: 1; }
+  .task-item.done label { text-decoration: line-through; color: var(--muted); }
+  .task-item .del {
+    opacity: 0;
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: .9rem;
+    transition: opacity .15s;
+    padding: 0 2px;
+  }
+  .task-item:hover .del { opacity: 1; }
+
+  /* add task input */
+  .add-task {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .add-task input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 11px;
+    color: var(--text);
+    font-size: .83rem;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .add-task input:focus { border-color: var(--clr); }
+  .add-task input::placeholder { color: var(--muted); }
+  .add-task button {
+    background: var(--clr);
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    padding: 7px 13px;
+    cursor: pointer;
+    font-size: .9rem;
+    transition: opacity .15s;
+    font-weight: 600;
+  }
+  .add-task button:hover { opacity: .85; }
+
+  /* ── SPECIAL PANELS ── */
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 32px; }
+  @media (max-width: 640px) { .panels { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+  .panel-title { font-weight: 700; font-size: .95rem; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  .panel-title .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--clr); flex-shrink: 0; }
+
+  /* ── SAVINGS TRACKER ── */
+  .savings-panel { --clr: var(--c4); }
+  .savings-amount { font-size: 2rem; font-weight: 800; color: var(--c4); }
+  .savings-goal { font-size: .8rem; color: var(--muted); margin-bottom: 12px; }
+  .savings-controls { display: flex; gap: 8px; margin-top: 14px; }
+  .savings-controls input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 11px;
+    color: var(--text);
+    font-size: .85rem;
+    outline: none;
+  }
+  .savings-controls input:focus { border-color: var(--c4); }
+  .btn-add-saving { background: var(--c4); border: none; border-radius: 8px; color: #fff; padding: 7px 14px; cursor: pointer; font-weight: 600; font-size: .85rem; }
+  .btn-reset { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--muted); padding: 7px 10px; cursor: pointer; font-size: .8rem; }
+
+  /* ── RUN TRACKER ── */
+  .run-panel { --clr: var(--c5); }
+  .streak-row { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+  .streak-num { font-size: 2.5rem; font-weight: 800; color: var(--c5); line-height: 1; }
+  .streak-label { color: var(--muted); font-size: .82rem; }
+  .week-dots { display: flex; gap: 7px; margin-bottom: 14px; }
+  .week-dot {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: var(--surface2);
+    border: 2px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: .65rem;
+    color: var(--muted);
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .2s;
+    user-select: none;
+  }
+  .week-dot.done { background: var(--c5); border-color: var(--c5); color: #fff; }
+  .run-log-btn {
+    width: 100%;
+    background: var(--c5);
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    padding: 10px;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: .9rem;
+    transition: opacity .15s;
+  }
+  .run-log-btn:hover { opacity: .85; }
+  .run-log-btn.logged { background: var(--surface2); color: var(--c5); border: 1px solid var(--c5); cursor: default; }
+
+  /* ── IDEAS / NOTES ── */
+  .ideas-section { margin-bottom: 32px; }
+  .ideas-section h2 { font-size: 1rem; font-weight: 700; margin-bottom: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; font-size: .8rem; }
+  .ideas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .idea-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+  }
+  .idea-card textarea {
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-size: .85rem;
+    font-family: inherit;
+    resize: none;
+    outline: none;
+    min-height: 80px;
+    line-height: 1.5;
+  }
+  .idea-card textarea::placeholder { color: var(--muted); }
+  .idea-meta { font-size: .72rem; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; }
+  .idea-tag {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: .7rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .add-idea-btn {
+    background: var(--surface);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: .85rem;
+    width: 100%;
+    text-align: center;
+    transition: border-color .2s, color .2s;
+  }
+  .add-idea-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── FOCUS TIMER ── */
+  .timer-bar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 200;
+    transform: translateY(100%);
+    transition: transform .3s ease;
+  }
+  .timer-bar.visible { transform: translateY(0); }
+  .timer-display { font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 2px; }
+  .timer-label { font-size: .8rem; color: var(--muted); }
+  .timer-controls { display: flex; gap: 10px; }
+  .timer-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 8px 16px;
+    cursor: pointer;
+    font-size: .85rem;
+    font-weight: 600;
+    transition: all .15s;
+  }
+  .timer-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .timer-btn.stop { border-color: #ef4444; color: #ef4444; }
+  .timer-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .focus-btns { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+  .focus-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+    padding: 5px 11px;
+    cursor: pointer;
+    font-size: .78rem;
+    transition: all .15s;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .focus-btn:hover { border-color: var(--clr, var(--accent)); color: var(--text); }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } header { flex-direction: column; gap: 8px; align-items: flex-start; } }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">RRF<span>Daily</span></div>
+  <div class="date-line">
+    <strong id="dateStr">—</strong>
+    <span id="greet">—</span>
+  </div>
+</header>
+
+<main>
+  <div class="quote" id="quoteEl">
+    "The secret of getting ahead is getting started."
+    <span>— Mark Twain</span>
+  </div>
+
+  <div class="grid" id="catGrid"></div>
+
+  <div class="panels">
+    <!-- Savings tracker -->
+    <div class="panel savings-panel">
+      <div class="panel-title"><div class="dot"></div> Lavalier Mic Fund 🎙️</div>
+      <div class="savings-amount">£<span id="savingsAmt">0</span></div>
+      <div class="savings-goal">Goal: £<span id="savingsGoalDisp">80</span> &nbsp;·&nbsp; <span id="savingsLeft">£80 left</span></div>
+      <div class="progress-wrap">
+        <div class="progress-bar"><div class="progress-fill" id="savingsFill" style="width:0%"></div></div>
+      </div>
+      <div class="savings-controls">
+        <input type="number" id="savingsInput" placeholder="Add £..." min="0" />
+        <button class="btn-add-saving" onclick="addSaving()">+ Add</button>
+        <button class="btn-reset" onclick="resetSavings()" title="Reset">↺</button>
+      </div>
+    </div>
+
+    <!-- Run tracker -->
+    <div class="panel run-panel">
+      <div class="panel-title"><div class="dot"></div> Running Streak 🏃</div>
+      <div class="streak-row">
+        <div>
+          <div class="streak-num" id="streakNum">0</div>
+          <div class="streak-label">day streak</div>
+        </div>
+        <div>
+          <div class="week-dots" id="weekDots"></div>
+        </div>
+      </div>
+      <button class="run-log-btn" id="runBtn" onclick="logRun()">Log Today's Run ✓</button>
+    </div>
+  </div>
+
+  <div class="ideas-section">
+    <h2>💡 Ideas &amp; Quick Notes</h2>
+    <div class="ideas-grid" id="ideasGrid"></div>
+  </div>
+</main>
+
+<!-- Focus timer -->
+<div class="timer-bar" id="timerBar">
+  <div>
+    <div class="timer-label" id="timerLabel">Focus session</div>
+    <div class="timer-display" id="timerDisplay">25:00</div>
+  </div>
+  <div class="timer-controls">
+    <button class="timer-btn" id="timerToggle" onclick="toggleTimer()">Start</button>
+    <button class="timer-btn stop" onclick="stopTimer()">✕ End</button>
+  </div>
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────────────
+const CATS = [
+  { id: 0, icon: '🩻', title: 'Radiology & RRF', sub: 'Posts, ideas, content', badge: 'Daily', clr: 'var(--c1)' },
+  { id: 1, icon: '📚', title: 'Study Block',     sub: 'Surgery · IM · USMLE', badge: 'Priority', clr: 'var(--c2)' },
+  { id: 2, icon: '🎓', title: 'Teaching',        sub: 'Sat & Sun · grow students', badge: 'Weekend', clr: 'var(--c3)' },
+  { id: 3, icon: '📸', title: 'Social Media',    sub: 'Content creation & growth', badge: 'Create', clr: 'var(--c4)' },
+  { id: 4, icon: '🧘', title: 'Mind & Body',     sub: 'Running · anxiety out · confidence in', badge: 'Daily', clr: 'var(--c5)' },
+];
+
+const QUOTES = [
+  ["The secret of getting ahead is getting started.", "Mark Twain"],
+  ["Small daily improvements lead to staggering long-term results.", "Robin Sharma"],
+  ["Discipline is choosing between what you want now and what you want most.", "Abraham Lincoln"],
+  ["You don't rise to the level of your goals, you fall to the level of your systems.", "James Clear"],
+  ["Done is better than perfect.", "Sheryl Sandberg"],
+  ["The man who moves a mountain begins by carrying away small stones.", "Confucius"],
+  ["Excellence is not a destination but a continuous journey.", "Brian Tracy"],
+  ["Success is the sum of small efforts, repeated day in and day out.", "Robert Collier"],
+];
+
+const SAVINGS_GOAL = 80;
+
+function load(key, def) {
+  try { const v = localStorage.getItem(key); return v !== null ? JSON.parse(v) : def; }
+  catch { return def; }
+}
+function save(key, val) { localStorage.setItem(key, JSON.stringify(val)); }
+
+// ── STATE ─────────────────────────────────────────────────────────────
+let tasks   = load('rrf_tasks', CATS.map(() => []));    // [[{id,text,done},...], ...]
+let savings = load('rrf_savings', 0);
+let runLog  = load('rrf_runlog', {});    // { 'YYYY-MM-DD': true }
+let ideas   = load('rrf_ideas', []);     // [{id, text, cat, ts}]
+let timer   = { running: false, remaining: 25*60, interval: null, catName: '' };
+
+// ── HELPERS ───────────────────────────────────────────────────────────
+function today() { return new Date().toISOString().slice(0,10); }
+function uid()   { return Math.random().toString(36).slice(2,9); }
+
+function catColor(id) { return CATS[id].clr; }
+
+// ── DATE / GREET ──────────────────────────────────────────────────────
+function initHeader() {
+  const d = new Date();
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  document.getElementById('dateStr').textContent =
+    `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  const h = d.getHours();
+  document.getElementById('greet').textContent =
+    h < 12 ? 'Good morning 🌅' : h < 17 ? 'Good afternoon ☀️' : 'Good evening 🌙';
+}
+
+function initQuote() {
+  const q = QUOTES[new Date().getDay() % QUOTES.length];
+  document.getElementById('quoteEl').innerHTML =
+    `"${q[0]}" <span>— ${q[1]}</span>`;
+}
+
+// ── CATEGORY CARDS ────────────────────────────────────────────────────
+function renderCats() {
+  const grid = document.getElementById('catGrid');
+  grid.innerHTML = '';
+  CATS.forEach((cat, idx) => {
+    const ts = tasks[idx];
+    const done = ts.filter(t => t.done).length;
+    const pct  = ts.length ? Math.round(done/ts.length*100) : 0;
+
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.cat = idx;
+
+    const taskItems = ts.map(t => `
+      <li class="task-item ${t.done ? 'done' : ''}" data-id="${t.id}">
+        <input type="checkbox" id="t${t.id}" ${t.done ? 'checked' : ''}
+          onchange="toggleTask(${idx},'${t.id}')" />
+        <label for="t${t.id}">${esc(t.text)}</label>
+        <button class="del" onclick="deleteTask(${idx},'${t.id}')" title="Delete">✕</button>
+      </li>`).join('');
+
+    card.innerHTML = `
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div class="card-icon">${cat.icon}</div>
+          <div>
+            <div class="card-title">${cat.title}</div>
+            <div class="card-sub">${cat.sub}</div>
+          </div>
+        </div>
+        <div class="card-badge" style="--clr:${cat.clr}">${cat.badge}</div>
+      </div>
+      ${ts.length ? `
+        <div class="progress-wrap">
+          <div class="progress-label"><span>${done}/${ts.length} done</span><span>${pct}%</span></div>
+          <div class="progress-bar" style="--clr:${cat.clr}"><div class="progress-fill" style="width:${pct}%;background:${cat.clr}"></div></div>
+        </div>` : ''}
+      <ul class="task-list">${taskItems}</ul>
+      <div class="add-task" style="--clr:${cat.clr}">
+        <input type="text" placeholder="Add task…" id="inp${idx}"
+          onkeydown="if(event.key==='Enter')addTask(${idx})" />
+        <button onclick="addTask(${idx})">+</button>
+      </div>
+      <div class="focus-btns">
+        <button class="focus-btn" style="--clr:${cat.clr}" onclick="startFocus('${cat.title}',25)">⏱ 25 min</button>
+        <button class="focus-btn" style="--clr:${cat.clr}" onclick="startFocus('${cat.title}',50)">⏱ 50 min</button>
+      </div>`;
+    grid.appendChild(card);
+  });
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function addTask(idx) {
+  const inp = document.getElementById(`inp${idx}`);
+  const text = inp.value.trim();
+  if (!text) return;
+  tasks[idx].push({ id: uid(), text, done: false });
+  save('rrf_tasks', tasks);
+  inp.value = '';
+  renderCats();
+}
+
+function toggleTask(idx, id) {
+  const t = tasks[idx].find(x => x.id === id);
+  if (t) { t.done = !t.done; save('rrf_tasks', tasks); renderCats(); }
+}
+
+function deleteTask(idx, id) {
+  tasks[idx] = tasks[idx].filter(x => x.id !== id);
+  save('rrf_tasks', tasks);
+  renderCats();
+}
+
+// ── SAVINGS ───────────────────────────────────────────────────────────
+function renderSavings() {
+  document.getElementById('savingsAmt').textContent = savings.toFixed(2);
+  document.getElementById('savingsGoalDisp').textContent = SAVINGS_GOAL;
+  const left = Math.max(0, SAVINGS_GOAL - savings);
+  document.getElementById('savingsLeft').textContent =
+    left > 0 ? `£${left.toFixed(2)} left` : '🎉 Goal reached!';
+  const pct = Math.min(100, savings / SAVINGS_GOAL * 100);
+  document.getElementById('savingsFill').style.width = pct + '%';
+}
+
+function addSaving() {
+  const v = parseFloat(document.getElementById('savingsInput').value);
+  if (isNaN(v) || v <= 0) return;
+  savings = Math.min(savings + v, SAVINGS_GOAL * 2);
+  save('rrf_savings', savings);
+  document.getElementById('savingsInput').value = '';
+  renderSavings();
+}
+
+function resetSavings() {
+  if (!confirm('Reset savings to £0?')) return;
+  savings = 0;
+  save('rrf_savings', savings);
+  renderSavings();
+}
+
+// ── RUN TRACKER ───────────────────────────────────────────────────────
+const DAYS_SHORT = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+
+function calcStreak() {
+  let streak = 0;
+  const d = new Date();
+  while (true) {
+    const key = d.toISOString().slice(0,10);
+    if (!runLog[key]) break;
+    streak++;
+    d.setDate(d.getDate() - 1);
+  }
+  return streak;
+}
+
+function renderRun() {
+  document.getElementById('streakNum').textContent = calcStreak();
+  const td = today();
+  const btn = document.getElementById('runBtn');
+  if (runLog[td]) {
+    btn.textContent = '✓ Run logged today!';
+    btn.classList.add('logged');
+  } else {
+    btn.textContent = "Log Today's Run ✓";
+    btn.classList.remove('logged');
+  }
+
+  // week dots (Mon-Sun of current week)
+  const dots = document.getElementById('weekDots');
+  dots.innerHTML = '';
+  const now = new Date();
+  const dayOfWeek = now.getDay(); // 0=Sun
+  for (let i = 0; i < 7; i++) {
+    const d2 = new Date(now);
+    d2.setDate(now.getDate() - dayOfWeek + i);
+    const key = d2.toISOString().slice(0,10);
+    const dot = document.createElement('div');
+    dot.className = 'week-dot' + (runLog[key] ? ' done' : '');
+    dot.textContent = DAYS_SHORT[i];
+    dot.title = key;
+    dot.onclick = () => { runLog[key] = !runLog[key]; if (!runLog[key]) delete runLog[key]; save('rrf_runlog', runLog); renderRun(); };
+    dots.appendChild(dot);
+  }
+}
+
+function logRun() {
+  if (runLog[today()]) return;
+  runLog[today()] = true;
+  save('rrf_runlog', runLog);
+  renderRun();
+}
+
+// ── IDEAS ─────────────────────────────────────────────────────────────
+const CAT_TAGS = [
+  { label: '🩻 Radiology', color: 'var(--c1)', bg: '#1a2744' },
+  { label: '📚 Study',     color: 'var(--c2)', bg: '#143028' },
+  { label: '🎓 Teaching',  color: 'var(--c3)', bg: '#2a1e0a' },
+  { label: '📸 Social',    color: 'var(--c4)', bg: '#231a38' },
+  { label: '🧘 Wellness',  color: 'var(--c5)', bg: '#2a1010' },
+];
+
+function renderIdeas() {
+  const grid = document.getElementById('ideasGrid');
+  grid.innerHTML = '';
+  ideas.forEach((idea, i) => {
+    const tag = CAT_TAGS[idea.cat] || CAT_TAGS[0];
+    const card = document.createElement('div');
+    card.className = 'idea-card';
+    card.innerHTML = `
+      <span class="idea-tag" style="color:${tag.color};background:${tag.bg}">${tag.label}</span>
+      <textarea placeholder="Your idea…" onchange="saveIdea(${i},this.value)">${esc(idea.text)}</textarea>
+      <div class="idea-meta">
+        <span>${idea.ts}</span>
+        <span style="cursor:pointer;color:#ef4444" onclick="deleteIdea(${i})">delete</span>
+      </div>`;
+    grid.appendChild(card);
+  });
+
+  // add button
+  const addBtn = document.createElement('button');
+  addBtn.className = 'add-idea-btn';
+  addBtn.textContent = '+ New idea / note';
+  addBtn.onclick = addIdea;
+  grid.appendChild(addBtn);
+}
+
+function addIdea() {
+  ideas.unshift({ id: uid(), text: '', cat: 0, ts: new Date().toLocaleDateString() });
+  save('rrf_ideas', ideas);
+  renderIdeas();
+  // focus textarea
+  setTimeout(() => { const ta = document.querySelector('#ideasGrid textarea'); if (ta) ta.focus(); }, 50);
+}
+
+function saveIdea(i, val) {
+  ideas[i].text = val;
+  save('rrf_ideas', ideas);
+}
+
+function deleteIdea(i) {
+  ideas.splice(i, 1);
+  save('rrf_ideas', ideas);
+  renderIdeas();
+}
+
+// ── FOCUS TIMER ───────────────────────────────────────────────────────
+function startFocus(name, mins) {
+  if (timer.interval) clearInterval(timer.interval);
+  timer.catName = name;
+  timer.remaining = mins * 60;
+  timer.running = false;
+  document.getElementById('timerLabel').textContent = `Focus: ${name}`;
+  document.getElementById('timerBar').classList.add('visible');
+  renderTimer();
+  toggleTimer(); // auto-start
+}
+
+function renderTimer() {
+  const m = Math.floor(timer.remaining / 60).toString().padStart(2,'0');
+  const s = (timer.remaining % 60).toString().padStart(2,'0');
+  document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+  document.getElementById('timerToggle').textContent = timer.running ? 'Pause' : 'Resume';
+  document.title = timer.running ? `${m}:${s} — ${timer.catName}` : 'RRF Daily';
+}
+
+function toggleTimer() {
+  if (timer.running) {
+    clearInterval(timer.interval);
+    timer.running = false;
+    document.getElementById('timerToggle').textContent = 'Resume';
+  } else {
+    timer.running = true;
+    document.getElementById('timerToggle').textContent = 'Pause';
+    timer.interval = setInterval(() => {
+      timer.remaining--;
+      renderTimer();
+      if (timer.remaining <= 0) {
+        clearInterval(timer.interval);
+        timer.running = false;
+        document.title = 'RRF Daily';
+        document.getElementById('timerDisplay').textContent = '00:00';
+        if (Notification.permission === 'granted') {
+          new Notification('Session complete! 🎉', { body: `${timer.catName} focus done.` });
+        } else {
+          alert(`⏱ Focus session complete!\n${timer.catName}`);
+        }
+      }
+    }, 1000);
+  }
+}
+
+function stopTimer() {
+  clearInterval(timer.interval);
+  timer.running = false;
+  document.getElementById('timerBar').classList.remove('visible');
+  document.title = 'RRF Daily';
+}
+
+// ── NOTIFICATIONS PERMISSION ──────────────────────────────────────────
+if ('Notification' in window && Notification.permission === 'default') {
+  Notification.requestPermission();
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────
+initHeader();
+initQuote();
+renderCats();
+renderSavings();
+renderRun();
+renderIdeas();
+
+// update clock/greet each minute
+setInterval(initHeader, 60000);
+</script>
+</body>
+</html>
